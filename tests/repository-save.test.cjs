@@ -25,7 +25,7 @@ function setup({status=201,network=false,blockedStorage=false}={}){
       setItem:(k,v)=>{if(blockedStorage)throw Error('blocked');storage.set(k,v);}},
     TextEncoder,AbortSignal,crypto:webcrypto,TypeError,
     btoa:s=>Buffer.from(s,'binary').toString('base64'),
-    fetch:async(url,options)=>{requests.push({url,options});if(network)throw new TypeError('offline');return {ok:status===201,status};}
+    fetch:async(url,options)=>{if(url.endsWith("/latest.json"))return {ok:true,json:async()=>({day:null})};requests.push({url,options});if(network)throw new TypeError('offline');return {ok:status===201,status};}
   };
   vm.runInNewContext(html.match(/<script>([\s\S]*?)<\/script>/)[1],context);
   return {element,storage,requests,save:()=>element('#repoSaveBtn').events.click()};

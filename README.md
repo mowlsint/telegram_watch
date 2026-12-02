@@ -1,20 +1,22 @@
 # Daily Telegram Watch
 
-Standalone-HTML-Anwendung für die Vorschau sowie den PDF- und Markdown-Export von Telegram-/OSINT-Watches. `index.html` im Browser öffnen oder über das bestehende Webhosting aufrufen.
+`index.html` im Browser öffnen oder [Telegram Watch](https://mowlsint.github.io/telegram_watch/) aufrufen. Die jüngste gespeicherte Magic-Paws-Tagesausgabe wird automatisch geladen.
 
 ## Magic-Paws-Tagesausgabe
 
 Der Workflow **Build Daily Telegram Watch** liest das vorhandene Tagesarchiv des Telegram-Ingests aus Magic Paws. Der Berichtszeitraum richtet sich nach dem Abrufdatum in **Europe/Berlin**. Geplante Läufe starten um **20:32 UTC** (21:32 Uhr MEZ oder 22:32 Uhr MESZ). Über **Run workflow** lässt sich ein bestimmtes Abrufdatum im Format `JJJJ-MM-TT` nachtragen oder neu erzeugen.
 
-Für den automatischen Abruf braucht dieses Repository unter **Settings → Secrets and variables → Actions** das Secret `MAGICPAWS_READ_TOKEN`. Verwende dafür einen fine-grained GitHub-Token mit Zugriff ausschließlich auf `mowlsint/MagicPaws` und der Berechtigung **Contents: Read-only**. Die Ablage im Telegram-Watch-Repo nutzt den eigenen Workflow-Token. Fehlt das Tagesarchiv oder schlägt der Abruf fehl, meldet der Workflow einen Fehler und lässt bereits gespeicherte Ausgaben bestehen.
+Für den automatischen Abruf braucht dieses Repository unter **Settings → Secrets and variables → Actions** das Secret `MAGICPAWS_READ_TOKEN`. Verwende dafür einen fine-grained GitHub-Token mit Zugriff ausschließlich auf `mowlsint/MagicPaws` und der Berechtigung **Contents: Read-only**. Die Ablage im Telegram-Watch-Repo nutzt den eigenen Workflow-Token. Fehlt das Tagesarchiv oder schlägt der Abruf fehl, meldet der Workflow einen Fehler und pflegt das Archiv trotzdem.
 
 Die öffentliche Markdown-Ausgabe liegt unter `watches/ingest/JJJJ/MM/Daily_Telegram_Watch_JJJJ-MM-TT.md`. Sie enthält den Abrufstatus, die Zahl der Quellen und Meldungen sowie maritime Kandidaten mit öffentlichen Telegram-Beitragslinks, Veröffentlichungszeiten und automatischen Themen- und Regionslabels. Originaltexte, interne Quellendiagnosen und Rohdaten verbleiben in Magic Paws. Die Datei eines Tages wird bei erneutem Lauf aktualisiert. Redaktionelle Ausgaben liegen weiterhin unter `watches/JJJJ/MM/`.
 
-**PDF erstellen** · In der App das Abrufdatum wählen, **Magic-Paws-Ingest zum Datum laden** und danach **PDF erstellen** klicken. Im Druckdialog **Als PDF speichern** wählen. Das PDF kann anschließend als Dateianhang verwendet werden.
+**PDF speichern oder drucken** öffnet den Druckdialog des Browsers. Dort **Als PDF speichern** oder einen Drucker wählen. Unter **Andere Ausgabe oder eigener Text** kann eine frühere Ausgabe nach Datum geladen werden.
+
+Der tägliche Workflow entfernt automatische und redaktionelle Watch-Markdowns, deren Watch-Datum mehr als sechs Kalendermonate zurückliegt. Am Stichtag bleiben sie erhalten. Die Frist richtet sich nach dem Datum in Europe/Berlin. Die Löschung gilt für den aktuellen Repository-Stand. Frühere Git-Commits bleiben in der Historie.
 
 ## Watch im Repository speichern
 
-1. Watch-Text einfügen; Datum und Stand prüfen.
+1. **Andere Ausgabe oder eigener Text** öffnen, Watch-Text einfügen und Datum sowie Stand prüfen.
 2. Unter **GitHub einrichten** einen [fine-grained Personal Access Token](https://github.com/settings/personal-access-tokens/new) eingeben. Als Repository nur `mowlsint/telegram_watch` auswählen und die Repository-Berechtigung **Contents: Read and write** erteilen. Ein Ablaufdatum setzen.
 3. **Im Repository speichern** klicken. Die Erfolgsmeldung verlinkt die gespeicherte Datei.
 

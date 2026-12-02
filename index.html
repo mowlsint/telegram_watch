@@ -141,7 +141,10 @@
   <aside class="controls">
     <div class="brand-mini">Magic Paws // Quick Product</div>
     <h1>Daily Telegram Watch</h1>
-    <p>Eine Magic-Paws-Tagesausgabe laden oder eigenen Watch-Text einfügen. Die Vorschau lässt sich als Markdown oder PDF ausgeben.</p>
+    <div class="actions"><button class="primary wide" id="pdfBtn" disabled>PDF speichern oder drucken</button></div>
+    <div class="hint" id="ingestStatus" role="status" aria-live="polite">Letzte Tagesausgabe wird geladen …</div>
+    <details class="repo-settings" id="manualOptions">
+      <summary>Andere Ausgabe oder eigener Text</summary>
 
     <div class="label"><span>Ticker-Text</span><span>Code-Fences werden entfernt</span></div>
     <textarea id="input" spellcheck="false" placeholder="Hier den täglichen Telegram-Watch-Text einfügen …"></textarea>
@@ -163,11 +166,9 @@
       <button id="pasteBtn">Aus Zwischenablage</button>
       <button id="copyBtn">Text kopieren</button>
       <button id="mdBtn">.MD herunterladen</button>
-      <button id="pdfBtn">PDF erstellen</button>
       <button class="primary wide" id="repoSaveBtn">Im Repository speichern</button>
       <button class="wide" id="clearBtn">Leeren</button>
     </div>
-    <div class="hint">PDF: Der Button öffnet eine saubere, eigenständige Druckansicht ohne Eingabefeld/Seitenlayout. Dort „Als PDF speichern“ wählen. Dadurch wird die zuvor leere PDF vermieden.</div>
     <div class="hint" id="repoStatus" role="status" aria-live="polite"></div>
     <details class="repo-settings" id="repoSettings">
       <summary>GitHub einrichten</summary>
@@ -179,14 +180,15 @@
       <input id="tokenField" type="password" autocomplete="off" spellcheck="false" placeholder="Fine-grained personal access token" />
       <div class="hint">Einmal pro geöffnetem Tab eingeben. Der Schlüssel wird nur für Anfragen an GitHub verwendet und nicht dauerhaft gespeichert. <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">Schlüssel erstellen</a>: nur dieses Repository auswählen; „Contents: Read and write“ freigeben.</div>
       <button id="forgetTokenBtn" type="button">Schlüssel entfernen</button>
-      <div class="hint">Ablage: watches/Jahr/Monat/. Jeder Klick erzeugt eine eigene Markdown-Datei; frühere Watches bleiben erhalten.</div>
+      <div class="hint">Ablage: watches/Jahr/Monat/. Jeder Klick erzeugt eine eigene Markdown-Datei; Watches werden sechs Monate aufbewahrt.</div>
+    </details>
     </details>
   </aside>
 
   <main class="workspace">
     <article class="sheet" id="sheet">
       <div class="sheet-inner" id="report">
-        <div class="empty"><b>Daily Telegram Watch</b>Text links einfügen und „Vorschau aktualisieren“ wählen.</div>
+        <div class="empty"><b>Daily Telegram Watch</b>Wähle eine Ausgabe oder füge eigenen Watch-Text ein.</div>
       </div>
     </article>
   </main>
@@ -199,6 +201,8 @@
   const report = $('#report');
   const dateField = $('#dateField');
   const timeField = $('#timeField');
+  let loadedWatch = null;
+  const loadedDay = () => loadedWatch?.markdown === input.value ? loadedWatch.day : '';
 
   const MONTHS = {JAN:'01',FEB:'02',MAR:'03',APR:'04',MAY:'05',JUN:'06',JUL:'07',AUG:'08',SEP:'09',OCT:'10',NOV:'11',DEC:'12',JANUAR:'01',FEBRUAR:'02',MÄRZ:'03',MAERZ:'03',APRIL:'04',MAI:'05',JUNI:'06',JULI:'07',AUGUST:'08',SEPTEMBER:'09',OKTOBER:'10',NOVEMBER:'11',DEZEMBER:'12'};
 
@@ -224,7 +228,7 @@
     return `${d}.${m}.${y}`;
   }
   function filename(ext) {
-    const d = dateField.value || detectDate(cleanRaw(input.value)) || new Date().toISOString().slice(0,10);
+    const d = loadedDay() || dateField.value || detectDate(cleanRaw(input.value)) || new Date().toISOString().slice(0,10);
     return `Daily_Telegram_Watch_${d}.${ext}`;
   }
   function linkify(text) {
@@ -313,15 +317,16 @@
   }
   function summaryText(section){ return section ? section.lines.filter(x=>x && !/^(PRIORITY|CATEGORY|STATUS)\s*:/i.test(x)).slice(0,12).join(' ') : ''; }
 
-  function render(){
+  function render({saveDraft=true}={}){
     const text=cleanRaw(input.value);
+    $('#pdfBtn').disabled=!text;
     if(!text){ report.innerHTML='<div class="empty"><b>Daily Telegram Watch</b>Text links einfügen und „Vorschau aktualisieren“ wählen.</div>'; return; }
     if(!dateField.value) dateField.value=detectDate(text);
     if(!timeField.value) timeField.value=detectTime(text);
 
     const parsed=parse(text);
     const h=parsed.header;
-    const date=dateField.value || detectDate(text);
+    const date=loadedDay() || dateField.value || detectDate(text);
     const time=timeField.value || detectTime(text) || '–';
     const coverage=findHeaderValue(h,['Coverage','AREA','AREAS']) || h.find(x=>/North Sea|Baltic|Black Sea/i.test(x)) || 'Europe / Maritime OSINT';
     const period=findHeaderValue(h,['REPORTING PERIOD','Reporting period']) || 'Daily watch';
@@ -372,7 +377,7 @@
 
     html += `<footer class="footer"><div>DAILY TELEGRAM WATCH · Public Telegram / OSINT quick product · Analyst verification required</div><div>${esc(date || '')}${time && time!=='–' ? ' · '+esc(time):''}</div></footer>`;
     report.innerHTML=html;
-    try{localStorage.setItem('dailyTelegramWatchText', input.value);}catch(e){/* Preview and repository saving also work without local storage. */}
+    try{if(saveDraft && !loadedDay()) localStorage.setItem('dailyTelegramWatchText', input.value);}catch(e){/* Preview and repository saving also work without local storage. */}
   }
 
   function downloadBlob(content,type,name){
@@ -465,51 +470,81 @@
     }
   }catch(e){/* Defaults remain available if local storage is blocked. */}
 
-  $('#loadIngestBtn').addEventListener('click', async () => {
+  const ingestBase = 'https://raw.githubusercontent.com/mowlsint/telegram_watch/main/watches/ingest/';
+  const validDay = day => typeof day === 'string' && /^20\d{2}-\d{2}-\d{2}$/.test(day)
+    && Number.isFinite(Date.parse(day)) && new Date(day).toISOString().slice(0, 10) === day;
+
+  async function loadIngest(requestedDay) {
     const button = $('#loadIngestBtn');
-    const day = dateField.value;
-    if (!/^20\d{2}-\d{2}-\d{2}$/.test(day)) {
-      repoStatus('Bitte zuerst das Datum des Magic-Paws-Ingests auswählen.');
-      dateField.focus();
-      return;
-    }
-    const previousText = input.value;
+    const status = $('#ingestStatus');
+    const initialText = input.value;
+    const initialDate = dateField.value;
+    const options = { cache: 'no-store', signal: AbortSignal.timeout(15000) };
     button.disabled = true;
-    repoStatus('Magic-Paws-Tagesausgabe wird geladen …');
     try {
+      let day = requestedDay;
+      if (!day) {
+        const response = await fetch(ingestBase + 'latest.json', options);
+        if (!response.ok) throw new Error('Could not read the archive index');
+        day = (await response.json()).day;
+        if (day === null) {
+          status.textContent = 'Im Archiv ist derzeit keine Magic-Paws-Tagesausgabe verfügbar.';
+          return;
+        }
+      }
+      if (!validDay(day)) throw new Error('Invalid watch date');
       const [year, month] = day.split('-');
-      const path = 'watches/ingest/' + year + '/' + month + '/Daily_Telegram_Watch_' + day + '.md';
-      const url = 'https://raw.githubusercontent.com/mowlsint/telegram_watch/main/' + path;
-      const response = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(15000) });
+      const response = await fetch(ingestBase + year + '/' + month + '/Daily_Telegram_Watch_' + day + '.md', options);
       if (response.status === 404) {
-        repoStatus('Für ' + day + ' ist noch keine Magic-Paws-Tagesausgabe gespeichert.');
+        status.textContent = 'Für ' + day + ' ist keine Magic-Paws-Tagesausgabe gespeichert.';
         return;
       }
-      if (!response.ok) throw new Error('HTTP ' + response.status);
+      if (!response.ok) throw new Error('Could not read the watch');
       const markdown = await response.text();
       if (!markdown.startsWith('# Daily Telegram Watch\n\nWATCH DATE: ' + day + '\n')) {
         throw new Error('Unexpected watch date or format');
       }
-      if (dateField.value !== day || input.value !== previousText) {
-        repoStatus('Datum oder Text wurde während des Ladens geändert. Bitte erneut laden.');
+      if (input.value !== initialText || dateField.value !== initialDate) {
+        status.textContent = 'Die Eingabe wurde während des Ladens geändert. Wähle die Ausgabe erneut.';
         return;
       }
+      loadedWatch = { day, markdown };
       input.value = markdown;
+      dateField.value = day;
       timeField.value = '';
-      render();
-      repoStatus('Magic-Paws-Tagesausgabe geladen. Über „PDF erstellen“ öffnen.');
+      render({saveDraft:false});
+      const [reportYear, reportMonth, reportDay] = day.split('-');
+      status.textContent = 'Abruf vom ' + reportDay + '.' + reportMonth + '.' + reportYear + ' geladen.';
     } catch (error) {
-      repoStatus('Die Magic-Paws-Tagesausgabe konnte nicht geladen werden.');
+      status.textContent = 'Die Magic-Paws-Tagesausgabe konnte nicht geladen werden.';
     } finally {
       button.disabled = false;
     }
+  }
+
+  $('#loadIngestBtn').addEventListener('click', () => {
+    if (!validDay(dateField.value)) {
+      $('#ingestStatus').textContent = 'Bitte zuerst das Abrufdatum auswählen.';
+      dateField.focus();
+      return;
+    }
+    $('#ingestStatus').textContent = 'Tagesausgabe wird geladen …';
+    return loadIngest(dateField.value);
+  });
+  $('#manualOptions').addEventListener('toggle', () => {
+    if (!$('#manualOptions').open || input.value) return;
+    try {
+      const draft = localStorage.getItem('dailyTelegramWatchText');
+      if (draft) { input.value = draft; render(); }
+    } catch (error) { /* Draft storage is optional. */ }
   });
   $('#renderBtn').addEventListener('click',render);
   $('#pasteBtn').addEventListener('click',async()=>{try{input.value=await navigator.clipboard.readText();dateField.value='';timeField.value='';render();}catch(e){alert('Zwischenablage konnte nicht gelesen werden. Bitte mit Strg+V einfügen.');}});
   $('#copyBtn').addEventListener('click',async()=>{const t=cleanRaw(input.value); if(!t)return; try{await navigator.clipboard.writeText(t);}catch(e){input.select();document.execCommand('copy');}});
   $('#mdBtn').addEventListener('click',()=>{const md=markdown();if(md)downloadBlob(md,'text/markdown;charset=utf-8',filename('md'));});
   function openPdfPrintView(){
-    render();
+    if (!cleanRaw(input.value)) return;
+    render({saveDraft:false});
     const pdfTitle=filename('pdf').replace('.pdf','');
     const styles=[...document.querySelectorAll('style')].map(x=>x.textContent).join('\n');
     const popup=window.open('', '_blank');
@@ -559,9 +594,7 @@
   $('#clearBtn').addEventListener('click',()=>{input.value='';dateField.value='';timeField.value='';localStorage.removeItem('dailyTelegramWatchText');render();});
   dateField.addEventListener('change',render); timeField.addEventListener('change',render);
 
-  let saved='';
-  try{saved=localStorage.getItem('dailyTelegramWatchText');}catch(e){/* Local draft storage is optional. */}
-  if(saved){input.value=saved;render();}
+  void loadIngest();
 })();
 </script>
 </body>

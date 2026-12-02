@@ -1,0 +1,59 @@
+name: Build Daily Telegram Watch
+
+on:
+  schedule:
+    - cron: '32 20 * * *'
+  workflow_dispatch:
+    inputs:
+      day:
+        description: 'Berlin collection date, YYYY-MM-DD. Leave blank for today.'
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: magicpaws-daily-telegram-watch
+  cancel-in-progress: false
+
+jobs:
+  archive:
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+
+      - name: Build Markdown from the private Magic Paws archive
+        id: watch
+        env:
+          MAGICPAWS_READ_TOKEN: ${{ secrets.MAGICPAWS_READ_TOKEN }}
+          WATCH_DAY: ${{ inputs.day }}
+        run: |
+          set -euo pipefail
+          watch_path="$(node scripts/build-ingest-watch.mjs "$WATCH_DAY")"
+          printf 'path=%s\n' "$watch_path" >> "$GITHUB_OUTPUT"
+
+      - name: Save the watch in this repository
+        env:
+          WATCH_PATH: ${{ steps.watch.outputs.path }}
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- "$WATCH_PATH"
+          if ! git diff --cached --quiet; then
+            git commit -m "Archive ${WATCH_PATH##*/}"
+            for attempt in 1 2 3; do
+              if git pull --rebase origin "$GITHUB_REF_NAME" && git push origin "HEAD:$GITHUB_REF_NAME"; then
+                break
+              fi
+              git rebase --abort 2>/dev/null || true
+              if [ "$attempt" -eq 3 ]; then exit 1; fi
+              sleep 3
+            done
+          fi
+          printf '[Download Markdown](https://github.com/%s/blob/%s/%s)\n' "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME" "$WATCH_PATH" >> "$GITHUB_STEP_SUMMARY"

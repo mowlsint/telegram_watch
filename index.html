@@ -141,7 +141,7 @@
   <aside class="controls">
     <div class="brand-mini">Magic Paws // Quick Product</div>
     <h1>Daily Telegram Watch</h1>
-    <p>Telegram-/OSINT-Text einkopieren, als schnellen Ticker setzen und anschließend als PDF sowie Markdown ausgeben.</p>
+    <p>Eine Magic-Paws-Tagesausgabe laden oder eigenen Watch-Text einfügen. Die Vorschau lässt sich als Markdown oder PDF ausgeben.</p>
 
     <div class="label"><span>Ticker-Text</span><span>Code-Fences werden entfernt</span></div>
     <textarea id="input" spellcheck="false" placeholder="Hier den täglichen Telegram-Watch-Text einfügen …"></textarea>
@@ -158,6 +158,7 @@
     </div>
 
     <div class="actions">
+      <button class="wide" id="loadIngestBtn">Magic-Paws-Ingest zum Datum laden</button>
       <button class="primary wide" id="renderBtn">Vorschau aktualisieren</button>
       <button id="pasteBtn">Aus Zwischenablage</button>
       <button id="copyBtn">Text kopieren</button>
@@ -245,7 +246,7 @@
     let header=[];
     let started=false;
     for(const raw of lines){
-      const line=raw.trim();
+      const line=raw.trim().replace(/^## (?=\d{2}\s*\||EXECUTIVE SUMMARY\b)/i, '');
       if(!line || stripSeparator(line)) { if(started) current.lines.push(''); else header.push(''); continue; }
       if(isMainHeading(line)){
         if(started && (current.title || current.lines.some(Boolean))) out.push(current);
@@ -383,6 +384,7 @@
     if(!text) return '';
     const lines=text.split('\n');
     const out=[];
+    if (/^# Daily Telegram Watch\n\nWATCH DATE: .*?\n\nSTAND: /i.test(text)) return text+'\n';
     let titleAdded=false;
     for(const raw of lines){
       const line=raw.trimEnd();
@@ -463,6 +465,45 @@
     }
   }catch(e){/* Defaults remain available if local storage is blocked. */}
 
+  $('#loadIngestBtn').addEventListener('click', async () => {
+    const button = $('#loadIngestBtn');
+    const day = dateField.value;
+    if (!/^20\d{2}-\d{2}-\d{2}$/.test(day)) {
+      repoStatus('Bitte zuerst das Datum des Magic-Paws-Ingests auswählen.');
+      dateField.focus();
+      return;
+    }
+    const previousText = input.value;
+    button.disabled = true;
+    repoStatus('Magic-Paws-Tagesausgabe wird geladen …');
+    try {
+      const [year, month] = day.split('-');
+      const path = 'watches/ingest/' + year + '/' + month + '/Daily_Telegram_Watch_' + day + '.md';
+      const url = 'https://raw.githubusercontent.com/mowlsint/telegram_watch/main/' + path;
+      const response = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(15000) });
+      if (response.status === 404) {
+        repoStatus('Für ' + day + ' ist noch keine Magic-Paws-Tagesausgabe gespeichert.');
+        return;
+      }
+      if (!response.ok) throw new Error('HTTP ' + response.status);
+      const markdown = await response.text();
+      if (!markdown.startsWith('# Daily Telegram Watch\n\nWATCH DATE: ' + day + '\n')) {
+        throw new Error('Unexpected watch date or format');
+      }
+      if (dateField.value !== day || input.value !== previousText) {
+        repoStatus('Datum oder Text wurde während des Ladens geändert. Bitte erneut laden.');
+        return;
+      }
+      input.value = markdown;
+      timeField.value = '';
+      render();
+      repoStatus('Magic-Paws-Tagesausgabe geladen. Über „PDF erstellen“ öffnen.');
+    } catch (error) {
+      repoStatus('Die Magic-Paws-Tagesausgabe konnte nicht geladen werden.');
+    } finally {
+      button.disabled = false;
+    }
+  });
   $('#renderBtn').addEventListener('click',render);
   $('#pasteBtn').addEventListener('click',async()=>{try{input.value=await navigator.clipboard.readText();dateField.value='';timeField.value='';render();}catch(e){alert('Zwischenablage konnte nicht gelesen werden. Bitte mit Strg+V einfügen.');}});
   $('#copyBtn').addEventListener('click',async()=>{const t=cleanRaw(input.value); if(!t)return; try{await navigator.clipboard.writeText(t);}catch(e){input.select();document.execCommand('copy');}});
